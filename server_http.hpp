@@ -135,6 +135,19 @@ namespace SimpleWeb {
       }
 
     public:
+      /// Refresh the inactivity deadline for a streaming response, on the socket executor.
+      void set_timeout(long seconds) {
+        auto connection = session->connection;
+        post(connection->write_strand, [connection, seconds] { connection->set_timeout(seconds); });
+      }
+
+      /// Abort an incomplete response instead of reusing a connection with a truncated body.
+      void close() {
+        close_connection_after_response = true;
+        auto connection = session->connection;
+        post(connection->write_strand, [connection] { connection->close(); });
+      }
+
       std::size_t size() const noexcept {
         return streambuf->size();
       }
@@ -242,6 +255,13 @@ namespace SimpleWeb {
       std::string method, path, query_string, http_version;
 
       Content content;
+
+      /// Transport associated with this request, valid while its session owns the connection.
+      /// The alias keeps the connection alive without exposing the server's private Session.
+      std::shared_ptr<socket_type> transport() const noexcept {
+        auto owner = connection.lock();
+        return owner ? std::shared_ptr<socket_type>(owner, owner->socket.get()) : nullptr;
+      }
 
       CaseInsensitiveMultimap header;
 
